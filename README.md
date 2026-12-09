@@ -2,6 +2,14 @@
 
 Daily apparatus check app for Clark County Fire District 13.
 
+**Version 1.8.4 (2026-12-09)**
+- Needs no Worker change (Worker stays 1.8).
+- Pending status "Fixed, waiting for the check" is now "Repair completed."
+
+**Version 1.8.3 (2026-12-09)**
+- Needs no Worker change (Worker stays 1.8).
+- Back on the list now shows for any problem that is not open (fixed, closed or removed), so an erroneous Now fixed or removal can be put back.
+
 **Version 1.8.2 (2026-12-09)**
 - Needs no Worker change (Worker stays 1.8).
 - Expired Microsoft sign-in (invalid_grant, AADSTS50078 and similar) now shows Sign in with Microsoft again, not the raw error.

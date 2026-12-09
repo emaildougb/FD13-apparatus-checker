@@ -254,7 +254,7 @@ h3{font-size:17px;font-weight:600;margin:0 0 8px}
    for a normal rollout.
    ========================================================= */
 const CONFIG = {
-  version: '1.8.2',
+  version: '1.8.4',
   versionDate: '2026-12-09',
   // Shared layout Worker (North Country Cloudflare, workers.dev). Reads are public; admin writes need a Microsoft ID token.
   worker: 'https://fd13-apparatus.d-boyce.workers.dev',
@@ -2193,7 +2193,7 @@ document.addEventListener('submit', e => {
 /* ---------- 1.8: problem details, Pending, notes, costs, files, history, remove and restore ---------- */
 let PDET = { key: '', data: null, err: '' };
 let PHIST = { rows: null, err: '' };
-const PEND_OPTS = ['Pending', 'Waiting on parts', 'Waiting on vendor', 'Scheduled', 'Fixed, waiting for the check'];
+const PEND_OPTS = ['Pending', 'Waiting on parts', 'Waiting on vendor', 'Scheduled', 'Repair completed'];
 const MAX_UPLOAD = 15 * 1024 * 1024;
 
 function pv(id){ const el = document.getElementById(id); return el ? el.value : ''; }
@@ -2298,7 +2298,7 @@ function probHistRow(p){
     <div class="who">Reported by ${esc(p.by)}, ${esc(when(p.openedAt))}${p.closedBy ? `. ${esc(PSTATUS[p.status] || p.status)} by ${esc(p.closedBy)}` : ''}</div>
     <div class="problem-actions">
       <button class="btn-second" data-act="prob-open" data-id="${esc(p.key)}">Details, notes and files</button>
-      ${admin && p.status === 'removed' ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Back on the list</button>` : ''}
+      ${admin && p.status !== 'open' ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Back on the list</button>` : ''}
     </div></div>`;
 }
 function viewProbHist(){
@@ -2356,7 +2356,7 @@ function viewProbDetail(){
   const hist = `<section class="pcard"><div class="pcard-head"><div><h2>History of this problem</h2></div></div><div style="padding:14px">
       ${d.history.map(h => `<div class="problem"><div class="problem-top"><span>${esc(h.action)}</span><span class="who">${esc(when(h.at))}</span></div>${h.detail ? `<div>${esc(h.detail)}</div>` : ''}<div class="who">${esc(h.by)}</div></div>`).join('') || '<p class="muted">No history yet.</p>'}
     </div></section>`;
-  const adminBtn = admin ? (p.status === 'removed'
+  const adminBtn = admin ? (p.status !== 'open'
     ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Back on the list</button>`
     : `<button class="btn-danger" data-act="prob-remove" data-id="${esc(p.key)}">Remove from the list</button>`) : '';
   return pagehead(null, p.label, `${p.apName}, ${st}. Reported by ${p.by}, ${when(p.openedAt)}.`, back) +
