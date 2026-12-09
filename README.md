@@ -2,6 +2,17 @@
 
 Daily apparatus check app for Clark County Fire District 13.
 
+**Version 1.8.0 (2026-12-09)**
+- Needs Worker 1.8 (fd13-apparatus). Open problems can now be opened with Pending, notes, costs, photos and PDFs.
+- Pending: each problem can be marked Pending with status, vendor, ordered and expected dates, who is fixing it, and an update note. Admins set and edit it. Everyone can see it.
+- Notes: anyone can add a note to a problem.
+- Costs: parts and labor cost per problem, admins only.
+- Photos and PDFs: add a photo or upload a PDF or invoice to a problem (up to 15 MB each, kept 5 years).
+- Other: Report a problem has an Other choice in the compartment list; type the item name below.
+- History of Open Problems: a button on Open problems and on History. Lists every problem (open, fixed, closed, removed) with its history.
+- Admins can remove a problem from the list and undo the removal from History of Open Problems.
+- History of each problem shows every change (notes, Pending, costs, files, removal and restore).
+
 **Version 1.7.17 (2026-12-09)**
 - Update bar is now a full width button like the Hub: "New version of the checker (x). Tap to refresh". Shows on phones still on an older version.
 - Matches the Worker 1.7.17 (finished checks kept 5 years). No change to checks, problems or history.

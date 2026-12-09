@@ -206,6 +206,9 @@ h3{font-size:17px;font-weight:600;margin:0 0 8px}
 .problem-actions .btn-second{min-height:40px;font-size:14px}
 .tag{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--raised);color:var(--ink-2)}
 .tag.red{background:var(--bad-bg);color:var(--bad)}
+.pending-box{background:#FFF4E0;border:1px solid #E9CF94;border-radius:10px;padding:12px;margin:10px 0}
+.pending-box dt{font-size:12px;color:#8A5A00;text-transform:uppercase;font-weight:700;margin-top:8px}
+.pending-box dd{margin:2px 0 0}
 .pcard{background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:14px}
 .pcard-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 16px;border-bottom:1px solid var(--rule)}
 .pcard-head p{margin:4px 0 0;font-size:13.5px;color:var(--muted)}
@@ -251,7 +254,7 @@ h3{font-size:17px;font-weight:600;margin:0 0 8px}
    for a normal rollout.
    ========================================================= */
 const CONFIG = {
-  version: '1.7.17',
+  version: '1.8.0',
   versionDate: '2026-12-09',
   // Shared layout Worker (North Country Cloudflare, workers.dev). Reads are public; admin writes need a Microsoft ID token.
   worker: 'https://fd13-apparatus.d-boyce.workers.dev',
@@ -1523,19 +1526,19 @@ function viewProblems(){
       <div class="problem-actions">
         ${p.status === 'open'
           ? (p.shared
-            ? `<button class="btn-second" data-act="shared-broken" data-id="${esc(p.id)}">Still broken</button><button class="btn-second" data-act="shared-fixed" data-id="${esc(p.id)}">Now fixed</button>`
+            ? `<button class="btn-second" data-act="prob-open" data-id="${esc(p.id)}">Pending</button><button class="btn-second" data-act="shared-broken" data-id="${esc(p.id)}">Still broken</button><button class="btn-second" data-act="shared-fixed" data-id="${esc(p.id)}">Now fixed</button>`
             : `${p.kind === 'check' ? `<button class="btn-second" data-act="prob-broken" data-id="${p.id}">Still broken</button>` : ''}<button class="btn-second" data-act="prob-fixed" data-id="${p.id}">Now fixed</button>`)
           : `<button class="btn-second" data-act="prob-reopen" data-id="${p.id}">Reopen</button>`}
       </div>
     </div>`;
   return `${pagehead(null, 'Open problems', `${open.length} open. Items marked unable to fix on a check show here with the reason.`,
-      `<button class="btn-second" data-act="req" data-id="">Report a problem</button>`)}
+      `<button class="btn-second" data-act="go" data-screen="probhist">History of Open Problems</button> <button class="btn-second" data-act="req" data-id="">Report a problem</button>`)}
     <section class="pcard"><div class="pcard-head"><div><h2>Open</h2></div><span class="tag">${open.length}</span></div>
       ${open.map(row).join('') || '<p class="muted" style="padding:16px;margin:0">Nothing open.</p>'}</section>
     ${done.length ? `<section class="pcard"><div class="pcard-head"><div><h2>Recently closed</h2></div></div>${done.map(row).join('')}</section>` : ''}`;
 }
 
-const VIEWS = { aps:viewAps, chks:viewChks, check:viewCheck, problems:viewProblems, history:viewHistory };
+const VIEWS = { aps:viewAps, chks:viewChks, check:viewCheck, problems:viewProblems, history:viewHistory, problem:viewProbDetail, probhist:viewProbHist };
 
 // 1.7.12: History, admins only. Reads /checks?detail=1 with the Microsoft sign-in token. Newest first, one per unit, check and day.
 let HIST = { rows: null, err: '' };
@@ -1570,7 +1573,7 @@ function viewHistory(){
       .filter(r => (!f.unit || r.apId === f.unit) && (!f.type || kindOf(r.chk) === f.type));
     body = rows.length ? rows.map(histRow).join('') : '<p class="muted">No checks match.</p>';
   }
-  return pagehead(null, 'History', `Finished checks, last ${HIST_DAYS} days, newest first. Admins only.`) +
+  return pagehead(null, 'History', `Finished checks, last ${HIST_DAYS} days, newest first. Admins only.`, '<button class="btn-second" data-act="go" data-screen="probhist">History of Open Problems</button>') +
     `<div class="chips"><label>Unit <select data-hist="unit">${unitOpts}</select></label> <label>Check <select data-hist="type">${typeOpts}</select></label></div>` +
     `<div class="card-list">${body}</div>`;
 }
@@ -1610,7 +1613,7 @@ function sheetHTML(){
       // 1.7.14: pick the unit first, then its compartment and item. "Other" takes a typed name.
       title = 'Report a problem';
       const zones = sh.apId ? getZones(sh.apId, 'preshift') : [];
-      const itemOpts = zones.map(z => `<optgroup label="${esc(z.name)}">${z.items.map(i => `<option value="${esc(z.name)}|||${esc(i.name)}" ${sh.item === z.name + '|||' + i.name ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</optgroup>`).join('');
+      const itemOpts = zones.map(z => `<optgroup label="${esc(z.name)}">${z.items.map(i => `<option value="${esc(z.name)}|||${esc(i.name)}" ${sh.item === z.name + '|||' + i.name ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</optgroup>`).join('') + '<optgroup label="Other"><option value="">Other: type the name below</option></optgroup>';
       body = `<label for="rap">Which unit</label><select id="rap"><option value="">Choose a unit</option>
         ${ALL_APS().map(a => `<option value="${a.id}" ${sh.apId === a.id ? 'selected' : ''}>${esc(AP(a.id).name)}</option>`).join('')}</select>
         ${sh.apId ? `<label for="ritem">Compartment and item</label><select id="ritem"><option value="">Choose the item</option>${itemOpts}</select>` : ''}
@@ -2178,6 +2181,181 @@ document.addEventListener('submit', e => {
   startPulls();
 });
 
+/* ---------- 1.8: problem details, Pending, notes, costs, files, history, remove and restore ---------- */
+let PDET = { key: '', data: null, err: '' };
+let PHIST = { rows: null, err: '' };
+const PEND_OPTS = ['Pending', 'Waiting on parts', 'Waiting on vendor', 'Scheduled', 'Fixed, waiting for the check'];
+const MAX_UPLOAD = 15 * 1024 * 1024;
+
+function pv(id){ const el = document.getElementById(id); return el ? el.value : ''; }
+
+// Calls the Worker. Sends the Microsoft token when there is one (admin routes need it).
+async function v18Api(path, opts = {}){
+  const tok = await idToken();
+  const headers = { ...(opts.headers || {}) };
+  if (tok) headers.authorization = 'Bearer ' + tok;
+  const res = await fetch(CONFIG.worker + path, { cache: 'no-store', ...opts, headers });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || ('server status ' + res.status));
+  return j;
+}
+async function postProb(path, body, okMsg){
+  try {
+    await v18Api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (okMsg) toast(okMsg);
+    return true;
+  } catch(e) { toast(e.message || 'Could not save. Check the connection and try again.'); return false; }
+}
+
+async function openProbDetail(key){
+  S.screen = 'problem'; S.sheet = null;
+  PDET = { key, data: null, err: '' }; render();
+  try { PDET = { key, data: await v18Api('/problem/detail?key=' + encodeURIComponent(key)), err: '' }; }
+  catch(e) { PDET = { key, data: null, err: e.message || 'Could not load this problem.' }; }
+  render();
+}
+
+async function probPendSave(){
+  const key = PDET.key;
+  const ok = await postProb('/problem/pending', { key, status: pv('pd-status'), vendor: pv('pd-vendor'), ordered: pv('pd-ordered'),
+    expected: pv('pd-expected'), who: pv('pd-who'), update: pv('pd-update') }, 'Pending saved.');
+  if (ok) await openProbDetail(key);
+}
+async function probPendClear(){
+  const key = PDET.key;
+  if (await postProb('/problem/pending', { key, clear: true }, 'Pending cleared.')) await openProbDetail(key);
+}
+async function probNoteSave(){
+  const key = PDET.key;
+  const text = pv('pn-text').trim();
+  if (!text) { toast('Write the note first.'); return; }
+  if (await postProb('/problem/note', { key, text, by: live() || 'crew' }, 'Note saved.')) await openProbDetail(key);
+}
+async function probCostSave(){
+  const key = PDET.key;
+  if (await postProb('/problem/cost', { key, parts: pv('pc-parts'), labor: pv('pc-labor') }, 'Costs saved.')) await openProbDetail(key);
+}
+
+// Works out the type of a picked file when the phone does not give one (some HEIC files have no type).
+function fileType(f){
+  if (f.type) return f.type;
+  const n = (f.name || '').toLowerCase();
+  if (n.endsWith('.pdf')) return 'application/pdf';
+  if (n.endsWith('.heic')) return 'image/heic';
+  if (n.endsWith('.heif')) return 'image/heif';
+  if (n.endsWith('.png')) return 'image/png';
+  if (n.endsWith('.webp')) return 'image/webp';
+  if (n.endsWith('.jpg') || n.endsWith('.jpeg')) return 'image/jpeg';
+  return 'application/octet-stream';
+}
+async function probUpload(){
+  const key = PDET.key;
+  const photo = document.getElementById('pf-photo'), pdf = document.getElementById('pf-pdf');
+  const file = (photo && photo.files[0]) || (pdf && pdf.files[0]);
+  if (!file) { toast('Choose a photo or a PDF first.'); return; }
+  if (file.size > MAX_UPLOAD) { toast('That file is over 15 MB.'); return; }
+  try {
+    const q = '/problem/file?key=' + encodeURIComponent(key) + '&by=' + encodeURIComponent(live() || 'crew') + '&name=' + encodeURIComponent(file.name || 'file');
+    await v18Api(q, { method: 'POST', headers: { 'content-type': fileType(file) }, body: file });
+    toast('Uploaded.');
+  } catch(e) { toast(e.message || 'Upload failed. Check the connection and try again.'); }
+  await openProbDetail(key);
+}
+async function probRemove(key){
+  if (await postProb('/problem/remove', { key, reason: 'Removed from the Open problems list' }, 'Removed. Undo is in History of Open Problems.')) {
+    await pullProblems();
+    S.screen = 'problems'; render();
+  }
+}
+async function probRestore(key){
+  if (await postProb('/problem/restore', { key }, 'Restored to Open problems.')) {
+    await pullProblems();
+    if (S.screen === 'probhist') await loadProbHist(); else await openProbDetail(key);
+  }
+}
+
+async function loadProbHist(){
+  PHIST = { rows: null, err: '' }; render();
+  try { const j = await v18Api('/problems/history'); PHIST = { rows: j.problems || [], err: '' }; }
+  catch(e) { PHIST = { rows: null, err: e.message || 'Could not load the history.' }; }
+  render();
+}
+const PSTATUS = { open: 'Open', fixed: 'Fixed', closed: 'Closed', removed: 'Removed' };
+function probHistRow(p){
+  const admin = S.user && S.user.admin;
+  return `<div class="problem">
+    <div class="problem-top"><span><b style="font-weight:600">${esc(p.label)}</b> <span class="muted">${esc(p.apName)}</span></span><span class="tag ${p.status === 'open' ? 'red' : ''}">${esc(PSTATUS[p.status] || p.status)}</span></div>
+    ${p.note ? `<div>${esc(p.note)}</div>` : ''}
+    <div class="who">Reported by ${esc(p.by)}, ${esc(when(p.openedAt))}${p.closedBy ? `. ${esc(PSTATUS[p.status] || p.status)} by ${esc(p.closedBy)}` : ''}</div>
+    <div class="problem-actions">
+      <button class="btn-second" data-act="prob-open" data-id="${esc(p.key)}">Details, notes and files</button>
+      ${admin && p.status === 'removed' ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Undo removal</button>` : ''}
+    </div></div>`;
+}
+function viewProbHist(){
+  const head = pagehead(null, 'History of Open Problems', 'Every reported problem, newest first, including fixed, closed and removed. Admins can undo a removal.',
+    '<button class="btn-second" data-act="go" data-screen="problems">Back to Open problems</button>');
+  let body;
+  if (PHIST.err) body = `<p class="muted" style="padding:16px;margin:0">${esc(PHIST.err)}</p>`;
+  else if (!PHIST.rows) body = '<p class="muted" style="padding:16px;margin:0">Loading...</p>';
+  else body = PHIST.rows.length ? PHIST.rows.map(probHistRow).join('') : '<p class="muted" style="padding:16px;margin:0">No problems yet.</p>';
+  return head + `<section class="pcard"><div class="pcard-head"><div><h2>All problems</h2></div><span class="tag">${PHIST.rows ? PHIST.rows.length : ''}</span></div>${body}</section>`;
+}
+
+function viewProbDetail(){
+  const back = '<button class="btn-second" data-act="go" data-screen="problems">Back to Open problems</button>';
+  if (PDET.err) return pagehead(null, 'Problem', PDET.err, back);
+  const d = PDET.data;
+  if (!d) return pagehead(null, 'Problem', 'Loading...', back);
+  const p = d.problem, pe = d.pending, admin = d.isAdmin;
+  const st = PSTATUS[p.status] || p.status;
+  const pendBox = pe
+    ? `<div class="pending-box"><b>${esc(pe.status)}</b><dl style="margin:0">
+        <dt>Vendor</dt><dd>${esc(pe.vendor || '-')}</dd>
+        <dt>Ordered</dt><dd>${esc(pe.ordered || '-')}</dd>
+        <dt>Expected</dt><dd>${esc(pe.expected || '-')}</dd>
+        <dt>Who is fixing it</dt><dd>${esc(pe.who || '-')}</dd>
+        <dt>Update</dt><dd>${esc(pe.update || '-')}</dd></dl>
+        <p class="who">Last set by ${esc(pe.by)}, ${esc(when(pe.at))}</p></div>`
+    : '<p class="muted">Not marked Pending.</p>';
+  const pendForm = admin ? `<section class="pcard"><div class="pcard-head"><div><h2>${pe ? 'Edit pending' : 'Mark Pending'}</h2><p>Admins only.</p></div></div><div style="padding:14px">
+      <label for="pd-status">Status</label><select id="pd-status">${PEND_OPTS.map(o => `<option ${pe && pe.status === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+      <label for="pd-vendor">Vendor</label><input id="pd-vendor" value="${esc(pe ? pe.vendor : '')}" placeholder="Example: XYZ Small Engine">
+      <label for="pd-ordered">Ordered</label><input id="pd-ordered" type="date" value="${esc(pe ? pe.ordered : '')}">
+      <label for="pd-expected">Expected</label><input id="pd-expected" type="date" value="${esc(pe ? pe.expected : '')}">
+      <label for="pd-who">Who is fixing it</label><input id="pd-who" value="${esc(pe ? pe.who : '')}" placeholder="Example: Mike Wagner">
+      <label for="pd-update">Update note</label><textarea id="pd-update" placeholder="Example: Part ordered, call the vendor if not in by the 24th.">${esc(pe ? pe.update : '')}</textarea>
+      <div class="problem-actions"><button class="btn-primary" data-act="prob-pend-save">Save pending</button>${pe ? '<button class="btn-second" data-act="prob-pend-clear">Clear pending</button>' : ''}</div>
+    </div></section>` : '';
+  const notes = `<section class="pcard"><div class="pcard-head"><div><h2>Notes</h2></div><span class="tag">${d.notes.length}</span></div><div style="padding:14px">
+      <label for="pn-text">Add a note</label><textarea id="pn-text" placeholder="What was done, who, and when"></textarea>
+      <div class="problem-actions"><button class="btn-primary" data-act="prob-note-save">Add note</button></div>
+      ${d.notes.map(n => `<div class="problem"><div>${esc(n.text)}</div><div class="who">${esc(n.by)}, ${esc(when(n.at))}</div></div>`).join('') || '<p class="muted">No notes yet.</p>'}
+    </div></section>`;
+  const costs = admin ? `<section class="pcard"><div class="pcard-head"><div><h2>Costs</h2><p>Admins only.</p></div></div><div style="padding:14px">
+      ${d.costs ? `<p class="who">Parts ${esc(d.costs.parts || '-')}, labor ${esc(d.costs.labor || '-')}. Saved by ${esc(d.costs.by)}, ${esc(when(d.costs.at))}</p>` : '<p class="muted">No costs saved yet.</p>'}
+      <label for="pc-parts">Parts cost</label><input id="pc-parts" inputmode="decimal" value="${esc(d.costs ? d.costs.parts : '')}" placeholder="Example: 45.00">
+      <label for="pc-labor">Labor cost</label><input id="pc-labor" inputmode="decimal" value="${esc(d.costs ? d.costs.labor : '')}" placeholder="Example: 60.00">
+      <div class="problem-actions"><button class="btn-primary" data-act="prob-cost-save">Save costs</button></div>
+    </div></section>` : '';
+  const files = `<section class="pcard"><div class="pcard-head"><div><h2>Photos and documents</h2><p>Up to 15 MB each. Kept 5 years.</p></div></div><div style="padding:14px">
+      ${d.files.map(f => `<div class="problem"><div class="problem-top"><span><a href="${esc(CONFIG.worker + f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a></span><span class="tag">${f.kind === 'pdf' ? 'PDF' : 'Photo'}</span></div><div class="who">${esc(f.by)}, ${esc(when(f.at))}</div></div>`).join('') || '<p class="muted">Nothing attached yet.</p>'}
+      <label for="pf-photo">Add a photo</label><input id="pf-photo" type="file" accept="image/*" capture="environment">
+      <label for="pf-pdf">Upload a PDF or invoice</label><input id="pf-pdf" type="file" accept="application/pdf">
+      <div class="problem-actions"><button class="btn-primary" data-act="prob-upload">Upload</button></div>
+    </div></section>`;
+  const hist = `<section class="pcard"><div class="pcard-head"><div><h2>History of this problem</h2></div></div><div style="padding:14px">
+      ${d.history.map(h => `<div class="problem"><div class="problem-top"><span>${esc(h.action)}</span><span class="who">${esc(when(h.at))}</span></div>${h.detail ? `<div>${esc(h.detail)}</div>` : ''}<div class="who">${esc(h.by)}</div></div>`).join('') || '<p class="muted">No history yet.</p>'}
+    </div></section>`;
+  const adminBtn = admin ? (p.status === 'removed'
+    ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Undo removal</button>`
+    : `<button class="btn-danger" data-act="prob-remove" data-id="${esc(p.key)}">Remove from the list</button>`) : '';
+  return pagehead(null, p.label, `${p.apName}, ${st}. Reported by ${p.by}, ${when(p.openedAt)}.`, back) +
+    `<section class="pcard"><div class="pcard-head"><div><h2>${esc(p.apName)}: ${esc(p.label)}</h2><p>${esc(p.zone || '')}</p></div><span class="tag ${p.status === 'open' ? 'red' : ''}">${esc(st)}</span></div>
+      <div style="padding:14px">${p.note ? `<p>${esc(p.note)}</p>` : ''}${pendBox}${adminBtn ? `<div class="problem-actions">${adminBtn}</div>` : ''}</div></section>` +
+    pendForm + notes + costs + files + hist;
+}
+
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -2189,7 +2367,7 @@ document.addEventListener('click', e => {
     case 'sheet-save': sheetSave(); break;
     case 'close': S.sheet = null; break;
     case 'signout': S.user = null; S.adminMode = false; S.screen = 'signin'; S.sheet = null; clearInterval(pullTimer); break;
-    case 'go': S.screen = el.dataset.screen; if (S.screen === 'history') { loadHistory(); return; } break;
+    case 'go': S.screen = el.dataset.screen; if (S.screen === 'history') { loadHistory(); return; } if (S.screen === 'probhist') { loadProbHist(); return; } break;
     case 'back': S.sheet = null; S.screen = { check:'chks', chks:'aps' }[S.screen] || 'aps'; break;
     case 'filter': S.filter = id; break;
     case 'open-ap': S.apId = id; S.screen = 'chks'; break;
@@ -2226,6 +2404,14 @@ document.addEventListener('click', e => {
       return;
     }
     case 'req-photo-remove': keepRequestDraft(); if (S.sheet) S.sheet.photo = null; break;
+    case 'prob-open': openProbDetail(el.dataset.id); return;
+    case 'prob-pend-save': probPendSave(); return;
+    case 'prob-pend-clear': probPendClear(); return;
+    case 'prob-note-save': probNoteSave(); return;
+    case 'prob-cost-save': probCostSave(); return;
+    case 'prob-upload': probUpload(); return;
+    case 'prob-remove': probRemove(el.dataset.id); return;
+    case 'prob-restore': probRestore(el.dataset.id); return;
     case 'prob-broken': problemBroken(id); break;
     case 'shared-fixed': sharedAct(el.dataset.id, 'fixed'); return;
     case 'shared-broken': sharedAct(el.dataset.id, 'broken'); return;
