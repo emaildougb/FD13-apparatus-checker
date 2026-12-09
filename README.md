@@ -2,6 +2,11 @@
 
 Daily apparatus check app for Clark County Fire District 13.
 
+**Version 1.7.17 (2026-12-09)**
+- Update bar is now a full width button like the Hub: "New version of the checker (x). Tap to refresh". Shows on phones still on an older version.
+- Matches the Worker 1.7.17 (finished checks kept 5 years). No change to checks, problems or history.
+- Needs no Worker change.
+
 **Version 1.7.16 (2026-11-26)**
 
 ## Links
