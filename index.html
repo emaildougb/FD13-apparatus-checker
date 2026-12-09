@@ -254,7 +254,7 @@ h3{font-size:17px;font-weight:600;margin:0 0 8px}
    for a normal rollout.
    ========================================================= */
 const CONFIG = {
-  version: '1.8.4',
+  version: '1.8.6',
   versionDate: '2026-12-09',
   // Shared layout Worker (North Country Cloudflare, workers.dev). Reads are public; admin writes need a Microsoft ID token.
   worker: 'https://fd13-apparatus.d-boyce.workers.dev',
@@ -1525,9 +1525,31 @@ function viewCheck(){
     </div></div>`;
 }
 
+// 1.8.6: filter Open problems and History by apparatus, and download the problem list as a CSV (opens in Excel)
+let PROB_AP = '';
+function apOptions(list){
+  const names = [...new Set(list.map(p => p.apName).filter(Boolean))].sort();
+  if (PROB_AP && !names.includes(PROB_AP)) PROB_AP = '';
+  return `<div style="margin:0 0 14px"><label for="ap-filter" class="muted">Apparatus</label> <select id="ap-filter" style="min-width:220px"><option value="">All apparatus</option>${names.map(n => `<option value="${esc(n)}" ${n === PROB_AP ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+}
+function downloadProbCsv(){
+  const rows = (PHIST.rows || []).filter(p => !PROB_AP || p.apName === PROB_AP);
+  if (!rows.length) { toast('No problems to download.'); return; }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['Apparatus', 'Problem', 'Status', 'Reported by', 'Opened', 'Note', 'Closed by'].map(q).join(',')]
+    .concat(rows.map(p => [p.apName, p.label, PSTATUS[p.status] || p.status, p.by, when(p.openedAt), p.note, p.closedBy].map(q).join(',')));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'FD13-problems-' + dutyDay() + (PROB_AP ? '-' + PROB_AP.replace(/[^A-Za-z0-9]+/g, '-') : '') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function viewProblems(){
   const shared = (SHARED_PROBS || []).map(p => ({ id: p.key, shared: true, label: p.label, apName: p.apName, note: p.note, by: p.by, ts: p.openedAt, kind: 'check', status: 'open' }));
-  const open = shared.length || !SHARED_PROBS ? shared : S.problems.filter(p => p.status === 'open').sort((x, y) => y.ts - x.ts);
+  const openAll = shared.length || !SHARED_PROBS ? shared : S.problems.filter(p => p.status === 'open').sort((x, y) => y.ts - x.ts);
+  const open = PROB_AP ? openAll.filter(p => p.apName === PROB_AP) : openAll;
   const row = p => `<div class="problem">
       <div class="problem-top"><span><b style="font-weight:600">${esc(p.label)}</b> <span class="muted">${esc(p.apName)}</span></span>
         <span class="tag ${p.kind === 'check' ? 'red' : ''}">${p.kind === 'check' ? 'Unable to fix' : 'Request'}</span></div>
@@ -1542,6 +1564,7 @@ function viewProblems(){
       </div>
     </div>`;
   return `${pagehead(null, 'Open problems', `${open.length} open. Items marked unable to fix on a check show here with the reason.`, null)}
+    ${apOptions(openAll)}
     <div class="problem-actions" style="justify-content:space-between;margin:0 0 14px"><button class="btn-second" data-act="req" data-id="">Report a problem</button><button class="btn-second" data-act="go" data-screen="probhist">History</button></div>
     <section class="pcard"><div class="pcard-head"><div><h2>Open</h2></div><span class="tag">${open.length}</span></div>
       ${open.map(row).join('') || '<p class="muted" style="padding:16px;margin:0">Nothing open.</p>'}</section>`;
@@ -2205,7 +2228,12 @@ async function v18Api(path, opts = {}){
   if (tok) headers.authorization = 'Bearer ' + tok;
   const res = await fetch(CONFIG.worker + path, { cache: 'no-store', ...opts, headers });
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || ('server status ' + res.status));
+  if (!res.ok) {
+    const err = new Error(j.error || ('server status ' + res.status));
+    // 1.8.5: an expired or refused sign-in asks the person to sign in again, same as History
+    if (res.status === 401 || /sign in again/i.test(j.error || '')) err.needsSignIn = true;
+    throw err;
+  }
   return j;
 }
 async function postProb(path, body, okMsg){
@@ -2220,7 +2248,7 @@ async function openProbDetail(key){
   S.screen = 'problem'; S.sheet = null;
   PDET = { key, data: null, err: '' }; render();
   try { PDET = { key, data: await v18Api('/problem/detail?key=' + encodeURIComponent(key)), err: '' }; }
-  catch(e) { PDET = { key, data: null, err: e.message || 'Could not load this problem.' }; }
+  catch(e) { PDET = { key, data: null, err: e.message || 'Could not load this problem.', needsSignIn: !!e.needsSignIn }; }
   render();
 }
 
@@ -2302,18 +2330,21 @@ function probHistRow(p){
     </div></div>`;
 }
 function viewProbHist(){
-  const head = pagehead(null, 'History', 'Every reported problem, newest first, including fixed, closed and removed. Admins can put a removed problem back on the list.',
-    '<button class="btn-second" data-act="go" data-screen="problems">Back to Open problems</button>');
+  const admin = S.user && S.user.admin;
+  const all = PHIST.rows || [];
+  const rows = PHIST.rows ? all.filter(p => !PROB_AP || p.apName === PROB_AP) : null;
+  const acts = '<button class="btn-second" data-act="go" data-screen="problems">Back to Open problems</button>' + (admin && PHIST.rows ? ' <button class="btn-second" data-act="prob-csv">Download Excel (CSV)</button>' : '');
+  const head = pagehead(null, 'History', 'Every reported problem, newest first, including fixed, closed and removed. Admins can put a removed problem back on the list.', acts);
   let body;
   if (PHIST.err) body = `<p class="muted" style="padding:16px;margin:0">${esc(PHIST.err)}</p>`;
   else if (!PHIST.rows) body = '<p class="muted" style="padding:16px;margin:0">Loading...</p>';
-  else body = PHIST.rows.length ? PHIST.rows.map(probHistRow).join('') : '<p class="muted" style="padding:16px;margin:0">No problems yet.</p>';
-  return head + `<section class="pcard"><div class="pcard-head"><div><h2>All problems</h2></div><span class="tag">${PHIST.rows ? PHIST.rows.length : ''}</span></div>${body}</section>`;
+  else body = rows.length ? rows.map(probHistRow).join('') : '<p class="muted" style="padding:16px;margin:0">No problems for this apparatus.</p>';
+  return head + (PHIST.rows ? apOptions(all) : '') + `<section class="pcard"><div class="pcard-head"><div><h2>${PROB_AP ? esc(PROB_AP) : 'All problems'}</h2></div><span class="tag">${rows ? rows.length : ''}</span></div>${body}</section>`;
 }
 
 function viewProbDetail(){
   const back = '<button class="btn-second" data-act="go" data-screen="problems">Back to Open problems</button>';
-  if (PDET.err) return pagehead(null, 'Problem', PDET.err, back);
+  if (PDET.err) return pagehead(null, 'Problem', PDET.err, back) + (PDET.needsSignIn ? '<div style="padding:0 0 14px"><button class="btn-primary" data-act="ms-again">Sign in with Microsoft again</button></div>' : '');
   const d = PDET.data;
   if (!d) return pagehead(null, 'Problem', 'Loading...', back);
   const p = d.problem, pe = d.pending, admin = d.isAdmin;
@@ -2365,6 +2396,9 @@ function viewProbDetail(){
     pendForm + notes + costs + files + hist;
 }
 
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'ap-filter') { PROB_AP = e.target.value; render(); }
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -2421,6 +2455,7 @@ document.addEventListener('click', e => {
     case 'prob-upload': probUpload(); return;
     case 'prob-remove': probRemove(el.dataset.id); return;
     case 'prob-restore': probRestore(el.dataset.id); return;
+    case 'prob-csv': downloadProbCsv(); return;
     case 'prob-broken': problemBroken(id); break;
     case 'shared-fixed': if (confirmFixed()) sharedAct(el.dataset.id, 'fixed'); return;
     case 'shared-broken': sharedAct(el.dataset.id, 'broken', true); return;

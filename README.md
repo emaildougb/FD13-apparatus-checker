@@ -2,6 +2,15 @@
 
 Daily apparatus check app for Clark County Fire District 13.
 
+**Version 1.8.6 (2026-12-09)**
+- Needs no Worker change (Worker stays 1.8).
+- Open problems and History have an Apparatus dropdown, so you can see one unit's problems or all of them.
+- History has Download Excel (CSV) for admins. It downloads the problems shown (all, or the chosen apparatus) as a file that opens in Excel.
+
+**Version 1.8.5 (2026-12-09)**
+- Needs no Worker change (Worker stays 1.8).
+- When a problem's details can't load because the sign-in expired, the screen now shows Sign in with Microsoft again, instead of only the error text.
+
 **Version 1.8.4 (2026-12-09)**
 - Needs no Worker change (Worker stays 1.8).
 - Pending status "Fixed, waiting for the check" is now "Repair completed."
