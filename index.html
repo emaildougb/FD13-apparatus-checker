@@ -254,7 +254,7 @@ h3{font-size:17px;font-weight:600;margin:0 0 8px}
    for a normal rollout.
    ========================================================= */
 const CONFIG = {
-  version: '1.8.0',
+  version: '1.8.1',
   versionDate: '2026-12-09',
   // Shared layout Worker (North Country Cloudflare, workers.dev). Reads are public; admin writes need a Microsoft ID token.
   worker: 'https://fd13-apparatus.d-boyce.workers.dev',
@@ -896,7 +896,10 @@ async function sendRequest(apId, zone, label, note){
   render();
 }
 // 1.7.13: Now fixed or Still broken on a shared problem, saved to the server
-async function sharedAct(key, action){
+function confirmFixed(){
+  return confirm('Mark this fixed? It will be removed from the Open problems list. To find it again, go to History.');
+}
+async function sharedAct(key, action, openAfter){
   const p = (SHARED_PROBS || []).find(x => x.key === key);
   if (!p) return;
   try {
@@ -906,6 +909,7 @@ async function sharedAct(key, action){
     toast(action === 'fixed' ? 'Marked fixed.' : 'Marked still broken.');
   } catch(e) { toast('Could not save. Check the connection and try again.'); }
   await pullProblems();
+  if (openAfter) return openProbDetail(key);
   render();
 }
 async function pullFinished(){
@@ -1517,7 +1521,6 @@ function viewCheck(){
 function viewProblems(){
   const shared = (SHARED_PROBS || []).map(p => ({ id: p.key, shared: true, label: p.label, apName: p.apName, note: p.note, by: p.by, ts: p.openedAt, kind: 'check', status: 'open' }));
   const open = shared.length || !SHARED_PROBS ? shared : S.problems.filter(p => p.status === 'open').sort((x, y) => y.ts - x.ts);
-  const done = S.problems.filter(p => p.status !== 'open').sort((x, y) => y.ts - x.ts).slice(0, 15);
   const row = p => `<div class="problem">
       <div class="problem-top"><span><b style="font-weight:600">${esc(p.label)}</b> <span class="muted">${esc(p.apName)}</span></span>
         <span class="tag ${p.kind === 'check' ? 'red' : ''}">${p.kind === 'check' ? 'Unable to fix' : 'Request'}</span></div>
@@ -1531,11 +1534,10 @@ function viewProblems(){
           : `<button class="btn-second" data-act="prob-reopen" data-id="${p.id}">Reopen</button>`}
       </div>
     </div>`;
-  return `${pagehead(null, 'Open problems', `${open.length} open. Items marked unable to fix on a check show here with the reason.`,
-      `<button class="btn-second" data-act="go" data-screen="probhist">History of Open Problems</button> <button class="btn-second" data-act="req" data-id="">Report a problem</button>`)}
+  return `${pagehead(null, 'Open problems', `${open.length} open. Items marked unable to fix on a check show here with the reason.`, null)}
+    <div class="problem-actions" style="justify-content:space-between;margin:0 0 14px"><button class="btn-second" data-act="req" data-id="">Report a problem</button><button class="btn-second" data-act="go" data-screen="probhist">History</button></div>
     <section class="pcard"><div class="pcard-head"><div><h2>Open</h2></div><span class="tag">${open.length}</span></div>
-      ${open.map(row).join('') || '<p class="muted" style="padding:16px;margin:0">Nothing open.</p>'}</section>
-    ${done.length ? `<section class="pcard"><div class="pcard-head"><div><h2>Recently closed</h2></div></div>${done.map(row).join('')}</section>` : ''}`;
+      ${open.map(row).join('') || '<p class="muted" style="padding:16px;margin:0">Nothing open.</p>'}</section>`;
 }
 
 const VIEWS = { aps:viewAps, chks:viewChks, check:viewCheck, problems:viewProblems, history:viewHistory, problem:viewProbDetail, probhist:viewProbHist };
@@ -1573,7 +1575,7 @@ function viewHistory(){
       .filter(r => (!f.unit || r.apId === f.unit) && (!f.type || kindOf(r.chk) === f.type));
     body = rows.length ? rows.map(histRow).join('') : '<p class="muted">No checks match.</p>';
   }
-  return pagehead(null, 'History', `Finished checks, last ${HIST_DAYS} days, newest first. Admins only.`, '<button class="btn-second" data-act="go" data-screen="probhist">History of Open Problems</button>') +
+  return pagehead(null, 'History', `Finished checks, last ${HIST_DAYS} days, newest first. Admins only.`, '<button class="btn-second" data-act="go" data-screen="problems">Open problems</button>') +
     `<div class="chips"><label>Unit <select data-hist="unit">${unitOpts}</select></label> <label>Check <select data-hist="type">${typeOpts}</select></label></div>` +
     `<div class="card-list">${body}</div>`;
 }
@@ -2262,7 +2264,7 @@ async function probUpload(){
   await openProbDetail(key);
 }
 async function probRemove(key){
-  if (await postProb('/problem/remove', { key, reason: 'Removed from the Open problems list' }, 'Removed. Undo is in History of Open Problems.')) {
+  if (await postProb('/problem/remove', { key, reason: 'Removed from the Open problems list' }, 'Removed. To find it again, go to History.')) {
     await pullProblems();
     S.screen = 'problems'; render();
   }
@@ -2289,11 +2291,11 @@ function probHistRow(p){
     <div class="who">Reported by ${esc(p.by)}, ${esc(when(p.openedAt))}${p.closedBy ? `. ${esc(PSTATUS[p.status] || p.status)} by ${esc(p.closedBy)}` : ''}</div>
     <div class="problem-actions">
       <button class="btn-second" data-act="prob-open" data-id="${esc(p.key)}">Details, notes and files</button>
-      ${admin && p.status === 'removed' ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Undo removal</button>` : ''}
+      ${admin && p.status === 'removed' ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Back on the list</button>` : ''}
     </div></div>`;
 }
 function viewProbHist(){
-  const head = pagehead(null, 'History of Open Problems', 'Every reported problem, newest first, including fixed, closed and removed. Admins can undo a removal.',
+  const head = pagehead(null, 'History', 'Every reported problem, newest first, including fixed, closed and removed. Admins can put a removed problem back on the list.',
     '<button class="btn-second" data-act="go" data-screen="problems">Back to Open problems</button>');
   let body;
   if (PHIST.err) body = `<p class="muted" style="padding:16px;margin:0">${esc(PHIST.err)}</p>`;
@@ -2348,7 +2350,7 @@ function viewProbDetail(){
       ${d.history.map(h => `<div class="problem"><div class="problem-top"><span>${esc(h.action)}</span><span class="who">${esc(when(h.at))}</span></div>${h.detail ? `<div>${esc(h.detail)}</div>` : ''}<div class="who">${esc(h.by)}</div></div>`).join('') || '<p class="muted">No history yet.</p>'}
     </div></section>`;
   const adminBtn = admin ? (p.status === 'removed'
-    ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Undo removal</button>`
+    ? `<button class="btn-second" data-act="prob-restore" data-id="${esc(p.key)}">Back on the list</button>`
     : `<button class="btn-danger" data-act="prob-remove" data-id="${esc(p.key)}">Remove from the list</button>`) : '';
   return pagehead(null, p.label, `${p.apName}, ${st}. Reported by ${p.by}, ${when(p.openedAt)}.`, back) +
     `<section class="pcard"><div class="pcard-head"><div><h2>${esc(p.apName)}: ${esc(p.label)}</h2><p>${esc(p.zone || '')}</p></div><span class="tag ${p.status === 'open' ? 'red' : ''}">${esc(st)}</span></div>
@@ -2413,9 +2415,9 @@ document.addEventListener('click', e => {
     case 'prob-remove': probRemove(el.dataset.id); return;
     case 'prob-restore': probRestore(el.dataset.id); return;
     case 'prob-broken': problemBroken(id); break;
-    case 'shared-fixed': sharedAct(el.dataset.id, 'fixed'); return;
-    case 'shared-broken': sharedAct(el.dataset.id, 'broken'); return;
-    case 'prob-fixed': problemClose(id, 'fixed'); break;
+    case 'shared-fixed': if (confirmFixed()) sharedAct(el.dataset.id, 'fixed'); return;
+    case 'shared-broken': sharedAct(el.dataset.id, 'broken', true); return;
+    case 'prob-fixed': if (confirmFixed()) problemClose(id, 'fixed'); break;
     case 'prob-reopen': { const p = S.problems.find(x => x.id === id); if (p) { p.status = 'open'; } break; }
     case 'toggle-admin': if (S.user && S.user.admin) S.adminMode = !S.adminMode; break;
     case 'copy-errors': copyErrors(); return;
