@@ -254,7 +254,7 @@ h3{font-size:17px;font-weight:600;margin:0 0 8px}
    for a normal rollout.
    ========================================================= */
 const CONFIG = {
-  version: '1.8.1',
+  version: '1.8.2',
   versionDate: '2026-12-09',
   // Shared layout Worker (North Country Cloudflare, workers.dev). Reads are public; admin writes need a Microsoft ID token.
   worker: 'https://fd13-apparatus.d-boyce.workers.dev',
@@ -722,13 +722,19 @@ async function idToken(){
     return r.idToken || null;
   } catch (e) {
     const code = String((e && (e.errorCode || e.name)) || '') + ' ' + String((e && e.message) || '');
-    if (/interaction_required|login_required|consent_required|no_tokens_found|InteractionRequired/i.test(code)) {
+    if (/interaction_required|login_required|consent_required|no_tokens_found|InteractionRequired|invalid_grant|AADSTS50078|AADSTS50076|AADSTS50079|AADSTS70043|AADSTS700082/i.test(code)) {
       const err = new Error('Sign in with Microsoft again to see this.');
       err.needsSignIn = true;
       throw err;
     }
     throw e;
   }
+}
+// 1.8.2: drop the saved Microsoft session on this phone, so the next sign-in asks for MFA again
+// instead of reusing the expired one.
+async function msalForget(app){
+  if (!app) return;
+  try { await app.clearCache(); } catch(e) { /* nothing saved, or an older library: carry on */ }
 }
 // 1.7.16: a tap starts the Microsoft sign-in page. Safari allows that; a background request it blocks.
 // The app remembers that History was open, so it comes back there after signing in.
@@ -738,7 +744,8 @@ async function msalAgain(){
   try {
     localStorage.setItem(CONFIG.storageKey + '_return', S.screen === 'history' ? 'history' : '');
     const acc = app.getActiveAccount() || app.getAllAccounts()[0];
-    await app.loginRedirect({ scopes: ['openid', 'profile', 'email'], loginHint: acc ? acc.username : undefined });
+    await msalForget(app);
+    await app.loginRedirect({ scopes: ['openid', 'profile', 'email'], loginHint: acc ? acc.username : undefined, prompt: 'login' });
   } catch (err) {
     S.msErr = 'Microsoft sign in did not complete. Try again.';
     render();
@@ -2368,7 +2375,7 @@ document.addEventListener('click', e => {
     case 'ms-again': msalAgain(); return;
     case 'sheet-save': sheetSave(); break;
     case 'close': S.sheet = null; break;
-    case 'signout': S.user = null; S.adminMode = false; S.screen = 'signin'; S.sheet = null; clearInterval(pullTimer); break;
+    case 'signout': S.user = null; S.adminMode = false; S.screen = 'signin'; S.sheet = null; clearInterval(pullTimer); msalForget(msalReady()); break;
     case 'go': S.screen = el.dataset.screen; if (S.screen === 'history') { loadHistory(); return; } if (S.screen === 'probhist') { loadProbHist(); return; } break;
     case 'back': S.sheet = null; S.screen = { check:'chks', chks:'aps' }[S.screen] || 'aps'; break;
     case 'filter': S.filter = id; break;

@@ -2,6 +2,11 @@
 
 Daily apparatus check app for Clark County Fire District 13.
 
+**Version 1.8.2 (2026-12-09)**
+- Needs no Worker change (Worker stays 1.8).
+- Expired Microsoft sign-in (invalid_grant, AADSTS50078 and similar) now shows Sign in with Microsoft again, not the raw error.
+- Sign in again and Sign out clear the saved Microsoft session on the phone, so the next sign-in asks for MFA again.
+
 **Version 1.8.1 (2026-12-09)**
 - Needs Worker 1.8 (no Worker change in this version).
 - Open problems: Report a problem is on the left and History is on the far right.
